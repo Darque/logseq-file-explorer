@@ -2,12 +2,13 @@
 
 See the [main README](../README.md) for installation and the alpha-stage warning.
 
-The maintained checkout is `/Users/phil/ai/logseq-file-explorer`. Use its [`fixtures/demo-graph`](../fixtures/demo-graph/README.md) for visual checks and screenshot updates. The installed copy under `~/.logseq/plugins/logseq-file-explorer` is a deployment copy, not the source checkout.
+Use the checkout configured in `unpackedPlugins` in `~/.logseq/preferences.json`; this installation currently loads `/Users/phil/Documents/projects/git/logseq-file-explorer` directly. Building its `dist/` and reloading the plugin is sufficient. Use its [`fixtures/demo-graph`](../fixtures/demo-graph/README.md) for visual checks and screenshot updates.
 
 If Logseq is still using that installed copy, a source build alone does not update it. After building in this checkout, copy `dist/index.html`, `dist/assets/`, `package.json`, `icon.svg`, and `README.md` into `~/.logseq/plugins/logseq-file-explorer/`, then reload the plugin. Keep all source edits in this checkout.
 
 ```sh
 npm install
+npm test            # title/path navigation and sidebar-width regressions
 npm run build       # one-shot Vite build into dist/
 npm run dev         # watch mode; Logseq still needs a reload
 ```

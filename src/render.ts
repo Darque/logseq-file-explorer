@@ -77,6 +77,9 @@ export async function renderPanel(
 function renderSettings(state: State, rootFolders: string[], graphPath?: string): string {
   return `<div class="fe-settings">
     <h2>File Explorer settings</h2>
+    <div class="fe-setting-counter"><span>Sidebar width (pixels)</span><div class="fe-counter-actions">
+      <input type="text" inputmode="numeric" aria-label="Sidebar width in pixels" data-on-change="changeSidebarWidth" value="${state.sidebarWidth}">
+    </div></div>
     <section class="fe-settings-section">
       <h3>Graph folders</h3>
       ${!graphPath ? "<p>Folder selection requires a file-based graph.</p>" : rootFolders.length

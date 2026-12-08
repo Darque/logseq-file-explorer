@@ -6,7 +6,9 @@ Both views use `TreeNode[]` from `src/trees/types.ts` and the selected root grap
 
 `buildFsTree()` asks Logseq's Electron `readdir` IPC for graph paths, normalizes returned strings or path objects, discovers root folders, and builds a physical tree from files in selected roots. Loose files at the graph root are omitted. Root folder choices are stored per graph in `State.folderSelections`; `logseq`, `.git`, `.obsidian`, and `node_modules` start unchecked. The scan runs on tree refresh, so newly added root folders appear in settings.
 
-`fileToPage()` maps canonical `pages/*.md` and `journals/*.md` filenames to Logseq page names. Journals use the configured preferred date format. Other Markdown files retain a derived page name where useful, but `canonicalPage` is false so context-menu rename and delete use filesystem operations.
+`resolvePageIdentities()` queries the graph's `:block/file` → `:file/path` relation and maps file paths to `:block/name`. This preserves Logseq's preferred `title::` identity and handles physical subfolders without adding them to the page namespace. Both Name and Date leaves use that identity for navigation and highlighting; labels and namespace grouping still come from filenames. Paths are normalized against the graph root, and the mapping is rebuilt on refresh rather than cached across graphs.
+
+`fileToPage()` supplies a filename fallback for canonical `pages/*.md` and `journals/*.md` files; journals use the configured preferred date format. Other Markdown files navigate as pages only when the database indexes them. `canonicalPage` remains a separate flag based on the physical root folder, so noncanonical rename/delete operations still use filesystem APIs.
 
 ## Name view
 

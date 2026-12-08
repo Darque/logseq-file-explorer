@@ -36,6 +36,8 @@ After rebuilding, reload the plugin from Logseq's Plugins page or use **View →
 ## Use the explorer
 
 - Choose **Name** or **Date** at the top of the panel. Click a folder to expand or collapse it; click a page to open it. A selected page, or its highest visible collapsed parent, is highlighted.
+- The tree uses filenames and physical folders for its labels. Opening an indexed file uses Logseq's page identity, including a preferred `title::` property, so a renamed title or a physical subfolder does not send you to an empty page.
+- Drag the sidebar's right edge to resize it beyond Logseq 0.10.x's native 460-pixel limit. **Sidebar width (pixels)** in the gear settings also accepts a width; `920` doubles that native maximum. Width is remembered, up to 1600 pixels, with at least 320 pixels left for page content. `0` inherits the width from Logseq when the plugin loads.
 - Click the **gear** to open File Explorer settings. The settings panel has separate **Name tab** and **Date tab** sections.
 - Under **Graph folders**, check the root graph directories to include. The same selection feeds both views, is remembered per graph, and refreshes when the graph or tree refreshes. Files loose at the graph root are not included. Logseq's `logseq` metadata folder starts unchecked.
 - Set **Namespace nest depth** separately for each view. `0` shows namespaces in the file name; `1` makes one parent namespace folder and combines any remaining namespace components there. **All** nests every namespace component. A value above the graph's maximum becomes **All**; a negative value becomes `0`.

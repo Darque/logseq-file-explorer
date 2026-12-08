@@ -339,3 +339,19 @@
   pointer-events: none;
 }
 .fe-tooltip[hidden] { display: none; }
+.fe-sidebar-width-enabled .left-sidebar-resizer { pointer-events: none; }
+.fe-sidebar-resizer {
+  position: absolute;
+  right: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 100;
+  cursor: col-resize;
+  touch-action: none;
+}
+.fe-sidebar-resizer:hover, .fe-sidebar-resizer:focus-visible {
+  background: var(--ls-border-color, rgba(127,127,127,.3));
+}
+.fe-sidebar-resizing, .fe-sidebar-resizing * { cursor: col-resize !important; user-select: none !important; }
+.fe-sidebar-resizing #main-container { transition: none; }

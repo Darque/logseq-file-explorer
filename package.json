@@ -1,6 +1,6 @@
 {
   "name": "logseq-file-explorer",
-  "version": "0.2.0-alpha.1",
+  "version": "0.2.0-alpha.2",
   "description": "Personal-use alpha file explorer for Logseq's left sidebar with Name and Date trees.",
   "author": "kendreaditya",
   "license": "MIT",
@@ -11,7 +11,8 @@
   },
   "scripts": {
     "dev": "vite build --watch",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "node tests/regression.cjs"
   },
   "dependencies": {
     "@logseq/libs": "^0.2.0"

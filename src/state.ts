@@ -12,6 +12,7 @@ export interface PersistedState {
   dateHideDate?: boolean; dateNamespaceDepth?: number;
   dateRecentWeeks?: number;
   dateRecentHours?: number;
+  sidebarWidth?: number;
   openFolders: string[];
   folderSelections?: Record<string, Record<string, boolean>>;
 }
@@ -24,6 +25,7 @@ export class State {
   };
   dateRecentWeeks = 1;
   dateRecentHours = 24;
+  sidebarWidth = 0;
   maxNamespaceDepth = 0;
   panelOpen = false;
   settingsOpen = false;
@@ -42,6 +44,7 @@ export class State {
     if (Number.isFinite(s.dateNamespaceDepth)) this.viewSettings.date.namespaceDepth = Math.max(0, Math.floor(s.dateNamespaceDepth!));
     if (Number.isFinite(s.dateRecentWeeks)) this.dateRecentWeeks = Math.max(0, Math.floor(s.dateRecentWeeks!));
     if (Number.isFinite(s.dateRecentHours)) this.dateRecentHours = Math.max(0, Math.floor(s.dateRecentHours!));
+    if (Number.isFinite(s.sidebarWidth)) this.sidebarWidth = Math.max(0, Math.min(1600, Math.floor(s.sidebarWidth!)));
     if (typeof s.panelOpen === "boolean") this.panelOpen = s.panelOpen;
     if (Array.isArray(s.openFolders)) this.open = new Set(s.openFolders);
     if (s.folderSelections && typeof s.folderSelections === "object" && !Array.isArray(s.folderSelections)) {
@@ -59,6 +62,7 @@ export class State {
       dateNamespaceDepth: this.viewSettings.date.namespaceDepth,
       dateRecentWeeks: this.dateRecentWeeks,
       dateRecentHours: this.dateRecentHours,
+      sidebarWidth: this.sidebarWidth,
       openFolders: [...this.open],
       folderSelections: this.folderSelections,
     };

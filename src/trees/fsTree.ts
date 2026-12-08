@@ -1,6 +1,7 @@
 import type { TreeNode } from "./types";
 import { readdir, stat } from "../fsOps";
 import { state } from "../state";
+import { resolvePageIdentities } from "./pageIdentity";
 
 export interface FsTreeResult {
   tree: TreeNode[];
@@ -52,6 +53,7 @@ export async function buildFsTree(): Promise<FsTreeResult> {
   });
 
   const tree = buildTree(rel);
+  await resolvePageIdentities(tree, root);
   return { tree, rootFolders: folders, graphPath: root };
 }
 
@@ -90,7 +92,7 @@ function buildTree(paths: string[]): TreeNode[] {
           name: part,
           path: partPath,
           isLeaf: isLast,
-          pageName: pn,
+          pageName: canonical ? pn : undefined,
           canonicalPage: canonical,
           children: isLast ? undefined : [],
         };
@@ -104,11 +106,12 @@ function buildTree(paths: string[]): TreeNode[] {
 }
 
 function fileToPage(rel: string): string | undefined {
-  if (!rel.endsWith(".md")) return undefined;
-  const base = rel.replace(/\.md$/, "");
-  if (base.startsWith("pages/")) return base.slice(6).replace(/___/g, "/");
+  if (!/\.md$/i.test(rel)) return undefined;
+  const base = rel.replace(/\.md$/i, "");
+  const filename = base.slice(base.lastIndexOf("/") + 1);
+  if (base.startsWith("pages/")) return filename.replace(/___/g, "/");
   if (base.startsWith("journals/")) {
-    const name = base.slice(9);
+    const name = filename;
     const m = name.match(/^(\d{4})[_-](\d{2})[_-](\d{2})$/);
     if (m) {
       const date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));

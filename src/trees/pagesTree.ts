@@ -45,9 +45,8 @@ export function pagesFromFiles(files: TreeNode[], namespaceDepth = 99): TreeNode
 
       const fullParts = stripExt(node.name).split("___").filter(Boolean);
       if (!fullParts.length) continue;
-      const pageName = node.canonicalPage ? node.pageName : undefined;
       const parts = namespaceParts(fullParts, namespaceDepth);
-      insertPage(result, parts, pageName, node.path, node.modifiedAt);
+      insertPage(result, parts, node.pageName, node.path, node.modifiedAt, node.canonicalPage);
     }
     sort(result);
     return result;
@@ -80,7 +79,7 @@ function pagesFromApi(pages: any[], namespaceDepth = 99): TreeNode[] {
 }
 
 function insertPage(nodes: TreeNode[], parts: string[], pageName: string | undefined,
-  filePath: string, modifiedAt?: number) {
+  filePath: string, modifiedAt?: number, canonicalPage?: boolean) {
   let siblings = nodes;
   for (let i = 0; i < parts.length - 1; i++) {
     const prefix = parts.slice(0, i + 1).join("/");
@@ -93,7 +92,7 @@ function insertPage(nodes: TreeNode[], parts: string[], pageName: string | undef
     siblings = folder.children!;
   }
   siblings.push({ name: parts[parts.length - 1], path: filePath, isLeaf: true, pageName,
-    modifiedAt });
+    modifiedAt, canonicalPage });
 }
 
 function sort(nodes: TreeNode[]) {

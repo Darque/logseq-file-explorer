@@ -7,6 +7,7 @@ import { createNewFile, createNewFolder } from "./newItem";
 import cssText from "./styles.css?raw";
 import { clearModifiedTimeCache } from "./modifiedTime";
 import { ALL_DEPTH, parseNamespaceDepth, parseNonnegativeCount } from "./settingsNumbers";
+import { initSidebarWidth } from "./sidebarWidth";
 
 const HEADER_SELECTOR = ".cp__header .l.drag-region";
 const PANEL_SELECTOR = ".left-sidebar-inner > .flex.flex-col.wrap";
@@ -85,6 +86,7 @@ async function main() {
   logseq.provideStyle({ key: "fe-styles", style: cssText } as any);
 
   (logseq as any).useSettingsSchema([
+    { key: "sidebarWidth", type: "number", default: 0, title: "Sidebar width (pixels)", description: "0 inherits the current width. Drag the sidebar edge or enter 240–1600 pixels." },
     { key: "nameHideDate", type: "boolean", default: false, title: "Name — Hide date/time", description: "Name tab: hide modification timestamps." },
     { key: "nameNamespaceDepth", type: "number", default: 99, title: "Name — Namespace nesting depth", description: "Name tab: 0 keeps namespaces in the file name; larger values create that many folder levels, combining remaining namespaces in the last folder." },
     { key: "dateHideDate", type: "boolean", default: false, title: "Date — Hide date/time", description: "Date tab: hide modification timestamps." },
@@ -93,6 +95,12 @@ async function main() {
     { key: "dateRecentWeeks", type: "number", default: 1, title: "Date — Recent edits (weeks)", description: "Older files are grouped into one folder. The cutoff is recalculated when the tree loads or refreshes." },
   ]);
   state.load(logseq.settings as any);
+  const sidebar = initSidebarWidth(state.sidebarWidth, (width) => {
+    state.sidebarWidth = width;
+    persist();
+    if (state.settingsOpen) rerender();
+  });
+  logseq.beforeunload(async () => sidebar.destroy());
 
   try {
     const cfg: any = await (logseq.App as any).getUserConfigs?.();
@@ -121,6 +129,13 @@ async function main() {
     },
     toggleSettings() {
       state.settingsOpen = !state.settingsOpen;
+      rerender();
+    },
+    changeSidebarWidth(e: any) {
+      state.sidebarWidth = parseNonnegativeCount(String(e?.value ?? ""), 0);
+      state.sidebarWidth = state.sidebarWidth === 0 ? 0 : Math.max(240, Math.min(1600, state.sidebarWidth));
+      sidebar.setWidth(state.sidebarWidth);
+      persist();
       rerender();
     },
     toggleHideDate(e: any) {
@@ -192,6 +207,7 @@ async function main() {
 
   (logseq as any).onSettingsChanged((newSettings: any) => {
     state.load(newSettings);
+    sidebar.setWidth(state.sidebarWidth);
     rerender();
   });
   initContextMenu(() => rerender());

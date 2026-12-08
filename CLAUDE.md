@@ -2,7 +2,7 @@
 
 Alpha-stage personal-use file explorer plugin for Logseq's left sidebar. See `README.md` and `docs/` before changing code.
 
-This checkout lives at `/Users/phil/ai/logseq-file-explorer`. Read `AGENTS.md` and `.agents/skills/logseq-file-explorer/SKILL.md` for repository boundaries and the screenshot fixture.
+Read `.agents/skills/logseq-file-explorer/SKILL.md` for repository context and the screenshot fixture. Verify Logseq's configured unpacked-plugin path before reloading a build.
 
 ## Read first
 
