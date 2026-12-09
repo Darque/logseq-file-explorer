@@ -54,7 +54,7 @@ export async function renderPanel(
   const activeDate = state.view === "date" ? "active" : "";
 
   const html = `
-<div id="fe-panel" class="fe-panel" data-graph-path="${esc(graphPath || "")}">
+<div id="fe-panel" class="fe-panel" data-graph-path="${esc(graphPath || "")}" data-scroll-key="${esc(JSON.stringify([graphPath || "", state.view, state.settingsOpen]))}">
   <div class="fe-tabs">
     <div class="fe-tabs-inner">
       <button type="button" data-on-click="switchView" data-view="name" class="fe-tab ${activeName}" aria-pressed="${state.view === "name"}">Name</button>

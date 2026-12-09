@@ -43,6 +43,8 @@ After rebuilding, reload the plugin from Logseq's Plugins page or use **View →
 - Set **Namespace nest depth** separately for each view. `0` shows namespaces in the file name; `1` makes one parent namespace folder and combines any remaining namespace components there. **All** nests every namespace component. A value above the graph's maximum becomes **All**; a negative value becomes `0`.
 - **Hide file date/time** removes the timestamp column in that view. In the Date tab, **Recent edits (hours)** controls the hour groups and **Recent edits (weeks)** controls when files move into **Older files**. The default is 24 hours and 1 week. Cutoffs are recalculated when the tree loads or refreshes.
 - Use the toolbar buttons to create a file or folder, or refresh the tree. Right-click rows for available file actions. Native Logseq pages use Logseq's page operations for rename and delete; other files use filesystem operations.
+- Selecting a page, refreshing, or returning from settings preserves each tab's scroll position within the current graph.
+- **Move file to…** opens a folder dropdown in the explorer context menu. Destinations are physical subfolders of the file's own root (`pages`, `assets`, etc.); the current folder and namespace-only folders are excluded. Choose a destination and click **Move**. The filename is retained, and an existing destination file is rejected. Folder choices are refreshed when the picker opens and when submitting the move. Logseq's file listing omits empty folders in some builds, so those folders may not appear.
 - A full-name tooltip appears on pointer hover only when a file name is truncated.
 
 ## Maintenance

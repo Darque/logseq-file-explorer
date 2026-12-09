@@ -1,6 +1,6 @@
 {
   "name": "logseq-file-explorer",
-  "version": "0.2.0-alpha.2",
+  "version": "0.2.0-alpha.3",
   "description": "Personal-use alpha file explorer for Logseq's left sidebar with Name and Date trees.",
   "author": "kendreaditya",
   "license": "MIT",

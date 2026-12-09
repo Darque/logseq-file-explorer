@@ -12,6 +12,7 @@ import {
   writeFile,
 } from "./fsOps";
 import { createNewFile, createNewFolder } from "./newItem";
+import { availableMoveFolders, fileRoot, moveFile } from "./moveFile";
 
 interface RowData {
   kind: "page" | "file" | "folder";
@@ -20,6 +21,7 @@ interface RowData {
   page?: string;
   absPath?: string;
   canonical?: boolean;
+  graphPath?: string;
 }
 
 let currentMenu: HTMLElement | null = null;
@@ -92,12 +94,12 @@ function extractRowData(row: HTMLElement): RowData | null {
   const graphPath = panel?.dataset.graphPath || "";
   const absPath = graphPath ? joinPath(graphPath, path) : undefined;
 
-  return { kind, source, path, page, absPath, canonical };
+  return { kind, source, path, page, absPath, canonical, graphPath };
 }
 
 interface MenuItem {
   label: string;
-  action?: () => Promise<void> | void;
+  action?: (event: MouseEvent) => Promise<void> | void;
   divider?: boolean;
   submenu?: MenuItem[];
   disabled?: boolean;
@@ -157,7 +159,7 @@ function renderItem(parent: HTMLElement, item: MenuItem) {
       e.stopPropagation();
       closeMenu();
       try {
-        await item.action!();
+        await item.action!(e);
       } catch (err) {
         console.error("[file-explorer] action failed:", err);
       }
@@ -167,7 +169,7 @@ function renderItem(parent: HTMLElement, item: MenuItem) {
   parent.appendChild(row);
 }
 
-function positionMenu(menu: HTMLElement, e: MouseEvent) {
+function positionMenu(menu: HTMLElement, e: Pick<MouseEvent, "pageX" | "pageY">) {
   const hostWin = (window as any).top ?? window;
   const x = e.pageX;
   const y = e.pageY;
@@ -269,17 +271,8 @@ function menuItemsFor(data: RowData): MenuItem[] {
     });
     items.push({
       label: "Move file to…",
-      action: async () => {
-        if (!abs) return;
-        const folder = prompt("Move to folder (relative to graph):", dirname(data.path));
-        if (folder == null) return;
-        const graph = await (logseq as any).App.getCurrentGraph();
-        const newPath = joinPath((graph as any)?.path || "", folder, basename(abs));
-        const ok = await renamePath(abs, newPath);
-        if (ok) toast("Moved");
-        else toast(`Move failed: ${getLastFsError() || "unknown error"}`, "warning");
-        onReload?.();
-      },
+      disabled: !data.graphPath || !fileRoot(data.path),
+      action: (event) => showMovePicker(data, event),
     });
   }
 
@@ -413,6 +406,66 @@ function menuItemsFor(data: RowData): MenuItem[] {
   });
 
   return items;
+}
+
+async function showMovePicker(data: RowData, anchor: MouseEvent): Promise<void> {
+  if (!data.graphPath) return;
+  const host: Document = window.top?.document ?? document;
+  const picker = host.createElement("div");
+  picker.className = "fe-ctx-menu fe-move-picker";
+  picker.setAttribute("role", "dialog");
+  picker.setAttribute("aria-label", "Move file to folder");
+  const label = host.createElement("label");
+  label.textContent = `Move ${basename(data.path)} to`;
+  const select = host.createElement("select");
+  select.setAttribute("aria-label", "Destination folder");
+  select.disabled = true;
+  label.appendChild(select);
+  const status = host.createElement("p");
+  status.textContent = "Loading folders…";
+  status.setAttribute("role", "status");
+  const actions = host.createElement("div");
+  actions.className = "fe-move-actions";
+  const cancel = host.createElement("button");
+  cancel.textContent = "Cancel";
+  cancel.addEventListener("click", closeMenu);
+  const move = host.createElement("button");
+  move.textContent = "Move";
+  move.disabled = true;
+  actions.append(cancel, move);
+  picker.append(label, status, actions);
+  host.body.appendChild(picker);
+  currentMenu = picker;
+  positionMenu(picker, anchor);
+  try {
+    const folders = await availableMoveFolders(data.graphPath, data.path);
+    if (currentMenu !== picker) return;
+    for (const folder of folders) {
+      const option = host.createElement("option");
+      option.value = folder;
+      option.textContent = folder;
+      select.appendChild(option);
+    }
+    status.textContent = folders.length ? "" : `No other subfolders found in ${fileRoot(data.path)}.`;
+    select.disabled = move.disabled = !folders.length;
+    if (folders.length) select.focus();
+    positionMenu(picker, anchor);
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : String(error);
+  }
+  move.addEventListener("click", async () => {
+    move.disabled = select.disabled = true;
+    try {
+      await moveFile(data.graphPath!, data.path, select.value);
+      closeMenu();
+      toast("Moved");
+      onReload?.();
+    } catch (error) {
+      if (currentMenu !== picker) return;
+      status.textContent = error instanceof Error ? error.message : String(error);
+      move.disabled = select.disabled = false;
+    }
+  });
 }
 
 async function copyToClipboard(text: string) {

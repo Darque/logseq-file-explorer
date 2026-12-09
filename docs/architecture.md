@@ -30,9 +30,11 @@ This means row clicks (open page, open file, toggle folder) all go through `prov
 
 `rerender()` in `src/main.ts` is the single render entry point. It:
 
-1. Dedupes with `rerenderQueued` + `queueMicrotask` — multiple triggers inside the same event loop tick coalesce to one render. Without this, a batch of `DB.onChanged` events would cause N renders.
+1. Serializes asynchronous renders with `renderRequested` and a shared promise. If a newer state arrives during a filesystem/DB read, the stale result is discarded before injection.
 2. Injects header and panel via `provideUI({ reset: true })`.
 3. Calls `ensurePanelContainerRelative()` so the absolutely positioned panel stays within the sidebar.
+
+`src/panelScroll.ts` listens for host scroll events and captures the current position immediately before injection. A MutationObserver restores the replacement list when `provideUI` actually mounts it, avoiding a timing-dependent timeout. Positions are separate for each graph, Name/Date tab, and settings view; navigation never opens branches or scrolls to the selected row. The observer and listener are removed on unload.
 
 ## Listeners that trigger rerender
 

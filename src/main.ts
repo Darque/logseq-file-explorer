@@ -8,6 +8,7 @@ import cssText from "./styles.css?raw";
 import { clearModifiedTimeCache } from "./modifiedTime";
 import { ALL_DEPTH, parseNamespaceDepth, parseNonnegativeCount } from "./settingsNumbers";
 import { initSidebarWidth } from "./sidebarWidth";
+import { rememberPanelScroll } from "./panelScroll";
 
 const HEADER_SELECTOR = ".cp__header .l.drag-region";
 const PANEL_SELECTOR = ".left-sidebar-inner > .flex.flex-col.wrap";
@@ -26,7 +27,9 @@ const TOOLTIP_MOVE = `
 `;
 const TOOLTIP_LEAVE = "var tip = this.querySelector('.fe-tooltip'); if (tip) tip.hidden = true";
 
-let rerenderQueued = false;
+let renderRequested = false;
+let rendering: Promise<void> | null = null;
+let panelScroll: ReturnType<typeof rememberPanelScroll>;
 
 function debounce<T extends (...a: any[]) => void>(fn: T, ms: number) {
   let t: any;
@@ -37,33 +40,39 @@ function debounce<T extends (...a: any[]) => void>(fn: T, ms: number) {
 }
 
 async function rerender() {
-  if (rerenderQueued) return;
-  rerenderQueued = true;
-  queueMicrotask(async () => {
-    rerenderQueued = false;
-    try {
-      logseq.provideUI({
-        key: "fe-header",
-        path: HEADER_SELECTOR,
-        template: renderHeaderButton(state),
-        reset: true,
-        style: { display: "inline-flex", alignItems: "center" },
-      } as any);
+  renderRequested = true;
+  if (rendering) return rendering;
+  rendering = Promise.resolve().then(async () => {
+    while (renderRequested) {
+      renderRequested = false;
+      try {
+        const { html } = await renderPanel(state);
+        // A newer state arrived while the graph was being read. Render it next.
+        if (renderRequested) continue;
+        panelScroll.capture();
+        logseq.provideUI({
+          key: "fe-header",
+          path: HEADER_SELECTOR,
+          template: renderHeaderButton(state),
+          reset: true,
+          style: { display: "inline-flex", alignItems: "center" },
+        } as any);
 
-      const { html } = await renderPanel(state);
-      logseq.provideUI({
-        key: "fe-panel",
-        path: PANEL_SELECTOR,
-        template: html + '<div class="fe-tooltip" hidden aria-hidden="true"></div>',
-        reset: true,
-        attrs: { onmouseover: TOOLTIP_MOVE, onmousemove: TOOLTIP_MOVE, onmouseleave: TOOLTIP_LEAVE },
-      } as any);
+        logseq.provideUI({
+          key: "fe-panel",
+          path: PANEL_SELECTOR,
+          template: html + '<div class="fe-tooltip" hidden aria-hidden="true"></div>',
+          reset: true,
+          attrs: { onmouseover: TOOLTIP_MOVE, onmousemove: TOOLTIP_MOVE, onmouseleave: TOOLTIP_LEAVE },
+        } as any);
 
-      ensurePanelContainerRelative();
-    } catch (e) {
-      console.error("[file-explorer] render failed:", e);
+        ensurePanelContainerRelative();
+      } catch (e) {
+        console.error("[file-explorer] render failed:", e);
+      }
     }
-  });
+  }).finally(() => { rendering = null; });
+  return rendering;
 }
 
 function ensurePanelContainerRelative() {
@@ -84,6 +93,7 @@ const persist = debounce(() => {
 
 async function main() {
   logseq.provideStyle({ key: "fe-styles", style: cssText } as any);
+  panelScroll = rememberPanelScroll(window.top?.document ?? document);
 
   (logseq as any).useSettingsSchema([
     { key: "sidebarWidth", type: "number", default: 0, title: "Sidebar width (pixels)", description: "0 inherits the current width. Drag the sidebar edge or enter 240–1600 pixels." },
@@ -100,7 +110,7 @@ async function main() {
     persist();
     if (state.settingsOpen) rerender();
   });
-  logseq.beforeunload(async () => sidebar.destroy());
+  logseq.beforeunload(async () => { sidebar.destroy(); panelScroll.destroy(); });
 
   try {
     const cfg: any = await (logseq.App as any).getUserConfigs?.();

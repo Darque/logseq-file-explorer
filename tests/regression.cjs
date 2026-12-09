@@ -14,6 +14,8 @@ const { pagesFromFiles } = require("../src/trees/pagesTree.ts");
 const { dateTree } = require("../src/modifiedTime.ts");
 const { sidebarWidth } = require("../src/sidebarWidth.ts");
 const { state } = require("../src/state.ts");
+const { moveFolders, moveFile } = require("../src/moveFile.ts");
+const { rememberPanelScroll } = require("../src/panelScroll.ts");
 const graph = "/example/graph";
 const paths = [
   "pages/Study___Example___original.md",
@@ -63,5 +65,100 @@ const leaves = (nodes) => nodes.flatMap(node => node.isLeaf ? [node] : leaves(no
   assert.equal(sidebarWidth(100, 1440), 240);
   state.load({ sidebarWidth: 920 });
   assert.equal(state.dump().sidebarWidth, 920);
-  console.log("Passed: indexed title navigation, subfolders, Name/Date identity, unindexed files, sidebar limits and persistence.");
+
+  const destinationEntries = [
+    graph + "/pages/archive/deep/other.md",
+    graph + "/pages/source/current.md",
+    graph + "/assets/unrelated/file.pdf",
+    graph + "/pages-backup/wrong/file.md",
+    graph + "/pages/Note___Virtual___Folder.md",
+    { path: graph + "/pages/empty", isDirectory: true },
+    graph + "/pages/../assets/escape.md",
+  ];
+  assert.deepEqual(moveFolders(destinationEntries, graph, "pages/source/current.md"),
+    ["pages/archive", "pages/archive/deep", "pages/empty"]);
+  assert.deepEqual(moveFolders(destinationEntries, graph, "__page/virtual"), []);
+  let moved;
+  let destinationExists = false;
+  window.top.apis.doAction = async ([action, from, to]) => {
+    if (action === "readdir") return destinationEntries;
+    if (action === "stat") return destinationExists ? { size: 10 } : null;
+    if (action === "rename") { moved = [from, to]; return undefined; }
+    throw new Error("Unexpected IPC " + action);
+  };
+  await assert.rejects(moveFile(graph, "pages/source/current.md", "assets/unrelated"), /same root/);
+  assert.equal(moved, undefined);
+  destinationExists = true;
+  await assert.rejects(moveFile(graph, "pages/source/current.md", "pages/archive"), /already exists/);
+  assert.equal(moved, undefined);
+  destinationExists = false;
+  await moveFile(graph, "pages/source/current.md", "pages/archive");
+  assert.deepEqual(moved, [graph + "/pages/source/current.md", graph + "/pages/archive/current.md"]);
+  logseq.App.getCurrentGraph = async () => ({ path: "/different/graph" });
+  await assert.rejects(moveFile(graph, "pages/source/current.md", "pages/archive"), /Graph changed/);
+
+  // Exercise the move against disposable disk files as well as the IPC mocks above.
+  const disk = require("node:fs/promises");
+  const os = require("node:os");
+  const tempGraph = await disk.mkdtemp(require("node:path").join(os.tmpdir(), "explorer-move-"));
+  try {
+    await disk.mkdir(tempGraph + "/pages/archive", { recursive: true });
+    await disk.mkdir(tempGraph + "/assets/reference", { recursive: true });
+    const content = "title:: Example title\n\n- Preserve this content\n";
+    await disk.writeFile(tempGraph + "/pages/Note___Example.md", content);
+    await disk.writeFile(tempGraph + "/pages/archive/seed.md", "- Destination\n");
+    await disk.writeFile(tempGraph + "/assets/reference/seed.txt", "asset\n");
+    logseq.App.getCurrentGraph = async () => ({ path: tempGraph });
+    window.top.apis.doAction = async ([action, from, to]) => {
+      if (action === "readdir") {
+        const files = await disk.readdir(from, { recursive: true, withFileTypes: true });
+        return files.filter(e => e.isFile()).map(e => require("node:path").join(e.parentPath, e.name));
+      }
+      if (action === "stat") return disk.stat(from).catch(() => null);
+      if (action === "rename") return disk.rename(from, to);
+      throw new Error("Unexpected IPC " + action);
+    };
+    await moveFile(tempGraph, "pages/Note___Example.md", "pages/archive");
+    assert.equal(await disk.readFile(tempGraph + "/pages/archive/Note___Example.md", "utf8"), content);
+    assert.equal(await disk.stat(tempGraph + "/pages/Note___Example.md").catch(() => null), null);
+  } finally { await disk.rm(tempGraph, { recursive: true, force: true }); }
+
+  // Model asynchronous provideUI replacement: old list removal, new list, scroll events.
+  let currentList;
+  let onMutation;
+  let onScroll;
+  let disconnected = false;
+  global.MutationObserver = class {
+    constructor(callback) { onMutation = callback; }
+    observe() {}
+    disconnect() { disconnected = true; }
+  };
+  const host = {
+    body: {}, querySelector: () => currentList,
+    addEventListener: (_type, callback) => { onScroll = callback; },
+    removeEventListener: (_type, callback) => { assert.equal(callback, onScroll); },
+  };
+  const list = (key, top = 0) => ({
+    scrollTop: top, matches: () => true,
+    closest: () => ({ dataset: { scrollKey: key } }),
+  });
+  currentList = list("graph-A/name");
+  const memory = rememberPanelScroll(host);
+  currentList.scrollTop = 840;
+  onScroll({ target: currentList });
+  memory.capture();
+  currentList = list("graph-A/name");
+  onMutation();
+  assert.equal(currentList.scrollTop, 840, "page selection must retain list position");
+  currentList = list("graph-A/date"); onMutation();
+  assert.equal(currentList.scrollTop, 0);
+  currentList.scrollTop = 360; onScroll({ target: currentList });
+  currentList = list("graph-B/name"); onMutation();
+  assert.equal(currentList.scrollTop, 0, "do not reuse another graph's scroll");
+  currentList = list("graph-A/name"); onMutation();
+  assert.equal(currentList.scrollTop, 840);
+  currentList = list("graph-A/date"); onMutation();
+  assert.equal(currentList.scrollTop, 360);
+  memory.destroy(); assert.ok(disconnected);
+  console.log("Passed: page identity, sidebar width, scroll restoration, scoped move destinations, collision and graph-change protection.");
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,0 +1,1 @@
+- Example research destination
