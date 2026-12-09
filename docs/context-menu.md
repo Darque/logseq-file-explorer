@@ -83,7 +83,7 @@ All items produced by `menuItemsFor(data)` starting at line 195:
 | Open to the right | page | `Editor.getPage(name)` → `openInRightSidebar(page.uuid)` | **uuid, not name**, line 226-228 |
 | Open in new window | page | `apis.doAction(["openNewWindow", graph.path])` | **path, not name**, line 241 |
 | Duplicate | file/page | `copyFile(repo, abs, abs + " (copy)")` | see [ipc.md](ipc.md) caveat |
-| Move file to… | file/page | inline dropdown → `moveFile(graphPath, source, folder)` | physical subfolders within the source's root only; rejects collisions |
+| Move file to… | file/page | nested menu → `moveFile(graphPath, source, folder)` | physical subfolders within the source's root only; rejects collisions |
 | Copy path → Absolute | any | `copyToClipboard(abs)` | fallback chain: apis → navigator → textarea |
 | Copy path → Relative | any | `copyToClipboard(data.path)` | |
 | Open in default app | file | `apis.openPath(abs)` → `doAction(["openPath", abs])` → `Assets.builtInOpen(abs)` | line 298-322 |
@@ -104,8 +104,8 @@ Line 82-95. Reads from dataset attributes on the row:
 
 Absolute path is synthesized by joining `panel.dataset.graphPath` with `data-path`. Everything downstream works off the `RowData` object, not the raw element.
 
-## Move destination picker
+## Move destination submenu
 
-`showMovePicker()` replaces the context menu with a labeled native select, Move, Cancel, and a status line. `src/moveFile.ts` scans only the current file's top-level root and derives physical subfolders from the returned paths. It does not split filename namespaces or reuse the currently expanded tree. The current directory, graph root, other roots, synthetic page paths, and path traversal components are excluded. Builds that return directory entries can include empty folders; Logseq 0.10.15's `readdir` returns files only, so empty folders are absent.
+`Move file to…` uses the same hover submenu as `Copy path`. It loads destinations on hover, then shows physical subfolder paths within the source file's top-level root. It does not split filename namespaces or reuse the currently expanded tree. The current directory, graph root, other roots, synthetic page paths, and path traversal components are excluded. Builds that return directory entries can include empty folders; Logseq 0.10.15's `readdir` returns files only, so empty folders are absent.
 
-Submission verifies the active graph, rescans destinations, and checks for an existing destination filename before calling `renamePath`. Loading/error/no-destination states stay in the picker; cancellation and outside clicks close it. A successful move refreshes the tree while retaining its scroll position.
+Choosing a destination verifies the active graph and rescans the source root's recursive file listing. It checks that listing for an exact destination path before calling `renamePath`. This avoids Logseq 0.10.15's empty-object response for a missing `stat` target, which otherwise looks truthy in JavaScript. A successful move refreshes the tree while retaining its scroll position.

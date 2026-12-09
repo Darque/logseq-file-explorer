@@ -299,6 +299,11 @@
   font-size: 13px;
   user-select: none;
 }
+.fe-ctx-submenu {
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .fe-ctx-item {
   padding: 6px 14px;
   cursor: pointer;
@@ -320,23 +325,6 @@
   margin: 4px 0;
   background: var(--ls-border-color, rgba(127,127,127,0.22));
 }
-
-.fe-move-picker { padding: 12px; min-width: 280px; max-width: min(460px, calc(100vw - 32px)); }
-.fe-move-picker label { display: block; overflow-wrap: anywhere; }
-.fe-move-picker select {
-  display: block;
-  width: 100%;
-  margin-top: 8px;
-  padding: 6px;
-  border: 1px solid var(--ls-border-color);
-  background: var(--ls-primary-background-color);
-  color: var(--ls-primary-text-color);
-}
-.fe-move-picker p { font-size: 12px; margin: 8px 0; }
-.fe-move-picker p:empty { display: none; }
-.fe-move-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.fe-move-actions button { padding: 4px 12px; border: 1px solid var(--ls-border-color); border-radius: 4px; }
-.fe-move-actions button:disabled { opacity: .5; cursor: default; }
 
 .fe-tooltip:not([hidden]) {
   position: fixed;

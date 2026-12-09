@@ -102,6 +102,7 @@ interface MenuItem {
   action?: (event: MouseEvent) => Promise<void> | void;
   divider?: boolean;
   submenu?: MenuItem[];
+  submenuLoader?: () => Promise<MenuItem[]>;
   disabled?: boolean;
 }
 
@@ -126,7 +127,7 @@ function renderItem(parent: HTMLElement, item: MenuItem) {
   row.className = "fe-ctx-item" + (item.disabled ? " is-disabled" : "");
   row.textContent = item.label;
 
-  if (item.submenu) {
+  if (item.submenu || item.submenuLoader) {
     row.classList.add("has-submenu");
     const arrow = host.createElement("span");
     arrow.className = "fe-ctx-arrow";
@@ -139,12 +140,32 @@ function renderItem(parent: HTMLElement, item: MenuItem) {
       const submenu = host.createElement("div");
       subEl = submenu;
       submenu.className = "fe-ctx-menu fe-ctx-submenu";
-      for (const s of item.submenu!) renderItem(submenu, s);
-      const rect = row.getBoundingClientRect();
-      const hostWin = (window as any).top ?? window;
-      submenu.style.left = rect.right + hostWin.scrollX + "px";
-      submenu.style.top = rect.top + hostWin.scrollY + "px";
+      if (item.submenu) {
+        for (const s of item.submenu) renderItem(submenu, s);
+      } else {
+        renderItem(submenu, { label: "Loading…", disabled: true });
+      }
       host.body.appendChild(submenu);
+      positionSubmenu(submenu, row);
+      if (item.submenuLoader) {
+        void item.submenuLoader().then((items) => {
+          if (subEl !== submenu || !submenu.isConnected) return;
+          submenu.replaceChildren();
+          const choices = items.length ? items : [{ label: "No destination folders", disabled: true }];
+          for (const choice of choices) renderItem(submenu, choice);
+          positionSubmenu(submenu, row);
+        }).catch((error) => {
+          if (subEl !== submenu || !submenu.isConnected) return;
+          submenu.replaceChildren();
+          const message = error instanceof Error ? error.message : String(error);
+          const failed = host.createElement("div");
+          failed.className = "fe-ctx-item is-disabled";
+          failed.textContent = "Could not load folders";
+          failed.title = message;
+          submenu.appendChild(failed);
+          positionSubmenu(submenu, row);
+        });
+      }
     });
     row.addEventListener("mouseleave", () => {
       setTimeout(() => {
@@ -187,6 +208,24 @@ function positionMenu(menu: HTMLElement, e: Pick<MouseEvent, "pageX" | "pageY">)
     }
   };
   hostWin.requestAnimationFrame(place);
+}
+
+function positionSubmenu(menu: HTMLElement, row: HTMLElement) {
+  const hostWin = (window as any).top ?? window;
+  const rect = row.getBoundingClientRect();
+  menu.style.left = rect.right + hostWin.scrollX + "px";
+  menu.style.top = rect.top + hostWin.scrollY + "px";
+  hostWin.requestAnimationFrame(() => {
+    const menuRect = menu.getBoundingClientRect();
+    const vw = hostWin.innerWidth;
+    const vh = hostWin.innerHeight;
+    if (menuRect.right > vw) {
+      menu.style.left = Math.max(0, rect.left + hostWin.scrollX - menuRect.width) + "px";
+    }
+    if (menuRect.bottom > vh) {
+      menu.style.top = Math.max(4, vh - menuRect.height - 4 + hostWin.scrollY) + "px";
+    }
+  });
 }
 
 function emptyAreaMenuItems(): MenuItem[] {
@@ -272,7 +311,13 @@ function menuItemsFor(data: RowData): MenuItem[] {
     items.push({
       label: "Move file to…",
       disabled: !data.graphPath || !fileRoot(data.path),
-      action: (event) => showMovePicker(data, event),
+      submenuLoader: async () => {
+        const folders = await availableMoveFolders(data.graphPath!, data.path);
+        return folders.map((folder) => ({
+          label: folder,
+          action: () => moveToFolder(data, folder),
+        }));
+      },
     });
   }
 
@@ -408,64 +453,16 @@ function menuItemsFor(data: RowData): MenuItem[] {
   return items;
 }
 
-async function showMovePicker(data: RowData, anchor: MouseEvent): Promise<void> {
+async function moveToFolder(data: RowData, folder: string): Promise<void> {
   if (!data.graphPath) return;
-  const host: Document = window.top?.document ?? document;
-  const picker = host.createElement("div");
-  picker.className = "fe-ctx-menu fe-move-picker";
-  picker.setAttribute("role", "dialog");
-  picker.setAttribute("aria-label", "Move file to folder");
-  const label = host.createElement("label");
-  label.textContent = `Move ${basename(data.path)} to`;
-  const select = host.createElement("select");
-  select.setAttribute("aria-label", "Destination folder");
-  select.disabled = true;
-  label.appendChild(select);
-  const status = host.createElement("p");
-  status.textContent = "Loading folders…";
-  status.setAttribute("role", "status");
-  const actions = host.createElement("div");
-  actions.className = "fe-move-actions";
-  const cancel = host.createElement("button");
-  cancel.textContent = "Cancel";
-  cancel.addEventListener("click", closeMenu);
-  const move = host.createElement("button");
-  move.textContent = "Move";
-  move.disabled = true;
-  actions.append(cancel, move);
-  picker.append(label, status, actions);
-  host.body.appendChild(picker);
-  currentMenu = picker;
-  positionMenu(picker, anchor);
   try {
-    const folders = await availableMoveFolders(data.graphPath, data.path);
-    if (currentMenu !== picker) return;
-    for (const folder of folders) {
-      const option = host.createElement("option");
-      option.value = folder;
-      option.textContent = folder;
-      select.appendChild(option);
-    }
-    status.textContent = folders.length ? "" : `No other subfolders found in ${fileRoot(data.path)}.`;
-    select.disabled = move.disabled = !folders.length;
-    if (folders.length) select.focus();
-    positionMenu(picker, anchor);
+    await moveFile(data.graphPath, data.path, folder);
+    toast("Moved");
+    onReload?.();
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? error.message : String(error);
+    toast(`Move failed: ${message}`, "warning");
   }
-  move.addEventListener("click", async () => {
-    move.disabled = select.disabled = true;
-    try {
-      await moveFile(data.graphPath!, data.path, select.value);
-      closeMenu();
-      toast("Moved");
-      onReload?.();
-    } catch (error) {
-      if (currentMenu !== picker) return;
-      status.textContent = error instanceof Error ? error.message : String(error);
-      move.disabled = select.disabled = false;
-    }
-  });
 }
 
 async function copyToClipboard(text: string) {

@@ -81,8 +81,9 @@ const leaves = (nodes) => nodes.flatMap(node => node.isLeaf ? [node] : leaves(no
   let moved;
   let destinationExists = false;
   window.top.apis.doAction = async ([action, from, to]) => {
-    if (action === "readdir") return destinationEntries;
-    if (action === "stat") return destinationExists ? { size: 10 } : null;
+    if (action === "readdir") return destinationExists
+      ? [...destinationEntries, graph + "/pages/archive/current.md"]
+      : destinationEntries;
     if (action === "rename") { moved = [from, to]; return undefined; }
     throw new Error("Unexpected IPC " + action);
   };
@@ -114,7 +115,6 @@ const leaves = (nodes) => nodes.flatMap(node => node.isLeaf ? [node] : leaves(no
         const files = await disk.readdir(from, { recursive: true, withFileTypes: true });
         return files.filter(e => e.isFile()).map(e => require("node:path").join(e.parentPath, e.name));
       }
-      if (action === "stat") return disk.stat(from).catch(() => null);
       if (action === "rename") return disk.rename(from, to);
       throw new Error("Unexpected IPC " + action);
     };
