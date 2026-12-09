@@ -89,7 +89,7 @@ All items produced by `menuItemsFor(data)` starting at line 195:
 | Open in default app | file | `apis.openPath(abs)` → `doAction(["openPath", abs])` → `Assets.builtInOpen(abs)` | line 298-322 |
 | Reveal in Finder | any | `revealInFinder(abs)` → `doAction(["openFileInFolder", abs])` | `openFileInFolder` **reveals** (doesn't open) — see [ipc.md](ipc.md) |
 | Insert link in Journal | page | `Editor.getTodayPage()` → `appendBlockInPage(today.name, "[[page]]")` | `"journal"` is NOT a valid page id — falls back to synthesized `YYYY-MM-DD` |
-| Rename… | file/folder/page | canonical-aware, see [canonical-pages.md](canonical-pages.md) | |
+| Rename… | file/folder/page | popup → `Editor.renamePage` or filesystem IPC; Markdown title via `Editor.upsertBlockProperty` or `writeFile` | blank title is ignored; non-empty title adds or replaces `title::` |
 | Delete | file/folder/page | canonical-aware, see [canonical-pages.md](canonical-pages.md) | |
 
 ## `extractRowData`

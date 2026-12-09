@@ -325,6 +325,83 @@
   margin: 4px 0;
   background: var(--ls-border-color, rgba(127,127,127,0.22));
 }
+.fe-rename-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100001;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0,0,0,0.42);
+}
+.fe-rename-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--ls-border-color, rgba(127,127,127,0.35));
+  border-radius: 10px;
+  background: var(--ls-secondary-background-color, #262626);
+  color: var(--ls-primary-text-color, #e5e5e5);
+  box-shadow: 0 12px 36px rgba(0,0,0,0.4);
+  font-size: 14px;
+  user-select: text;
+}
+.fe-rename-dialog h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.fe-rename-label {
+  display: block;
+  margin: 0 0 12px;
+  color: var(--ls-primary-text-color, #e5e5e5);
+}
+.fe-rename-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--ls-border-color, rgba(127,127,127,0.35));
+  border-radius: 5px;
+  outline: none;
+  background: var(--ls-primary-background-color, #202127);
+  color: var(--ls-primary-text-color, #e5e5e5);
+  font: inherit;
+}
+.fe-rename-input:focus {
+  border-color: var(--ls-link-text-color, #6ea8fe);
+  box-shadow: 0 0 0 2px rgba(110,168,254,0.2);
+}
+.fe-rename-status {
+  min-height: 0;
+  margin: 2px 0 12px;
+  color: var(--ls-secondary-text-color, #a5a5a5);
+  font-size: 12px;
+}
+.fe-rename-status:empty { display: none; }
+.fe-rename-status.is-error { color: var(--ls-error-text-color, #ff7777); }
+.fe-rename-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.fe-rename-buttons button {
+  min-width: 72px;
+  padding: 6px 12px;
+  border: 1px solid var(--ls-border-color, rgba(127,127,127,0.35));
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fe-rename-buttons button.primary {
+  background: var(--ls-link-text-color, #3b82f6);
+  color: #fff;
+}
+.fe-rename-buttons button:disabled { opacity: 0.55; cursor: default; }
 
 .fe-tooltip:not([hidden]) {
   position: fixed;

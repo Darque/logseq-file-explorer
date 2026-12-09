@@ -5,6 +5,7 @@ import {
   extname,
   getLastFsError,
   joinPath,
+  readdir,
   readFileRaw,
   renamePath,
   revealInFinder,
@@ -13,6 +14,7 @@ import {
 } from "./fsOps";
 import { createNewFile, createNewFolder } from "./newItem";
 import { availableMoveFolders, fileRoot, moveFile } from "./moveFile";
+import { pageNameFromFilename, readTitleProperty, writeTitleProperty } from "./pageTitle";
 
 interface RowData {
   kind: "page" | "file" | "folder";
@@ -396,35 +398,10 @@ function menuItemsFor(data: RowData): MenuItem[] {
 
   items.push({ divider: true } as MenuItem);
 
-  if (isPage && data.page && data.canonical) {
+  if ((isPage && data.page) || isFile || isFolder) {
     items.push({
       label: "Rename…",
-      action: async () => {
-        const next = prompt("New page name:", data.page);
-        if (!next || next === data.page) return;
-        try {
-          await (logseq as any).Editor.renamePage(data.page, next);
-          toast("Renamed");
-        } catch {
-          toast("Rename failed", "warning");
-        }
-        onReload?.();
-      },
-    });
-  } else if (isFile || isFolder || (isPage && !data.canonical)) {
-    items.push({
-      label: "Rename…",
-      action: async () => {
-        if (!abs) return;
-        const cur = basename(abs);
-        const next = prompt("New name:", cur);
-        if (!next || next === cur) return;
-        const dest = joinPath(dirname(abs), next);
-        const ok = await renamePath(abs, dest);
-        if (ok) toast("Renamed");
-        else toast(`Rename failed: ${getLastFsError() || "unknown error"}`, "warning");
-        onReload?.();
-      },
+      action: () => showRenameDialog(data),
     });
   }
 
@@ -451,6 +428,233 @@ function menuItemsFor(data: RowData): MenuItem[] {
   });
 
   return items;
+}
+
+function normalizeRelativePath(path: string, graphPath: string): string {
+  const normalized = path.replace(/\\/g, "/");
+  const graph = graphPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  return (normalized.startsWith(graph + "/") ? normalized.slice(graph.length + 1) : normalized)
+    .replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
+function readFileText(absPath: string, timeoutMs = 2000): Promise<string | null> {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve(null), timeoutMs);
+    void readFileRaw(absPath).then((content) => {
+      clearTimeout(timeout);
+      resolve(typeof content === "string" ? content : null);
+    }, () => {
+      clearTimeout(timeout);
+      resolve(null);
+    });
+  });
+}
+
+async function destinationExists(graphPath: string, targetAbs: string): Promise<boolean> {
+  const entries = await readdir(graphPath);
+  if (!Array.isArray(entries)) throw new Error("Could not verify the new file name.");
+  const target = normalizeRelativePath(targetAbs, graphPath);
+  return entries.some((entry) => {
+    const info = entry as { path?: string; filePath?: string } | null;
+    const raw = typeof entry === "string" ? entry : info?.path ?? info?.filePath;
+    return typeof raw === "string" && normalizeRelativePath(raw, graphPath) === target;
+  });
+}
+
+async function showRenameDialog(data: RowData): Promise<void> {
+  const host: Document = (window as any).top?.document ?? document;
+  const isFolder = data.kind === "folder";
+  const syntheticPage = data.path.startsWith("__page/") || data.path.startsWith("__journals/");
+  const isCanonicalPage = data.kind === "page" && data.canonical === true && !!data.page;
+  const abs = data.absPath || (data.graphPath && !syntheticPage ? joinPath(data.graphPath, data.path) : "");
+  if (!abs && !isCanonicalPage) {
+    toast("Could not locate this file", "warning");
+    return;
+  }
+
+  const currentName = abs ? basename(abs) : data.page!;
+  const markdown = !isFolder && (isCanonicalPage || currentName.toLowerCase().endsWith(".md"));
+  const titleEditable = markdown;
+  const overlay = host.createElement("div");
+  overlay.className = "fe-rename-backdrop";
+  const dialog = host.createElement("form");
+  dialog.className = "fe-rename-dialog";
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-labelledby", "fe-rename-heading");
+
+  const heading = host.createElement("h2");
+  heading.id = "fe-rename-heading";
+  heading.textContent = "Rename";
+  const nameLabel = host.createElement("label");
+  nameLabel.className = "fe-rename-label";
+  nameLabel.textContent = "File name";
+  const nameInput = host.createElement("input");
+  nameInput.className = "fe-rename-input";
+  nameInput.type = "text";
+  nameInput.value = currentName;
+  nameInput.autocomplete = "off";
+  nameLabel.appendChild(nameInput);
+
+  let titleInput: HTMLInputElement | null = null;
+  if (titleEditable) {
+    const titleLabel = host.createElement("label");
+    titleLabel.className = "fe-rename-label";
+    titleLabel.textContent = "Title (title::)";
+    titleInput = host.createElement("input");
+    titleInput.className = "fe-rename-input";
+    titleInput.type = "text";
+    titleInput.autocomplete = "off";
+    titleInput.setAttribute("aria-label", "Title property value");
+    titleLabel.appendChild(titleInput);
+    dialog.appendChild(titleLabel);
+  }
+
+  const status = host.createElement("div");
+  status.className = "fe-rename-status";
+  status.setAttribute("role", "status");
+  const buttons = host.createElement("div");
+  buttons.className = "fe-rename-buttons";
+  const cancel = host.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  const save = host.createElement("button");
+  save.type = "submit";
+  save.className = "primary";
+  save.textContent = "Save";
+  buttons.append(cancel, save);
+  dialog.prepend(heading, nameLabel);
+  dialog.append(status, buttons);
+  overlay.appendChild(dialog);
+  host.body.appendChild(overlay);
+
+  let originalContent: string | null = null;
+  let titleWasEdited = false;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    overlay.remove();
+  };
+  const setError = (message: string) => {
+    status.textContent = message;
+    status.classList.add("is-error");
+  };
+  cancel.addEventListener("click", close);
+  titleInput?.addEventListener("input", () => {
+    titleWasEdited = true;
+  });
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) close();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  });
+  nameInput.focus();
+  nameInput.select();
+
+  if (titleInput) {
+    if (isCanonicalPage) {
+      void Promise.resolve().then(() => (logseq as any).Editor.getPage?.(data.page)).then((page) => {
+        const title = page?.properties?.title;
+        if (!closed && !titleWasEdited && typeof title === "string") titleInput!.value = title;
+      }).catch((error) => {
+        console.warn("[file-explorer] could not read page title:", error);
+      });
+    } else if (abs) {
+      void readFileText(abs).then((content) => {
+        if (content === null) return;
+        originalContent = content;
+        if (!closed && !titleWasEdited) titleInput!.value = readTitleProperty(content);
+      });
+    }
+  }
+
+  dialog.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    status.textContent = "";
+    status.classList.remove("is-error");
+    const enteredName = nameInput.value.trim();
+    const invalidSeparators = syntheticPage && isCanonicalPage
+      ? /[\\\0]/.test(enteredName) || enteredName.split("/").some((part) => part === "." || part === "..")
+      : /[\\/\0]/.test(enteredName);
+    if (!enteredName || enteredName === "." || enteredName === ".." || invalidSeparators) {
+      setError("Enter a file name without folder separators.");
+      nameInput.focus();
+      return;
+    }
+
+    let targetName = enteredName;
+    const currentExtension = extname(currentName);
+    const enteredExtension = extname(enteredName);
+    if (abs && currentExtension && !enteredExtension) targetName += `.${currentExtension}`;
+    if (markdown && currentExtension === "md" && !targetName.toLowerCase().endsWith(".md")) {
+      setError("Logseq page files must keep the .md extension.");
+      nameInput.focus();
+      return;
+    }
+
+    const titleValue = titleInput?.value.trim() || "";
+    const nameChanged = targetName !== currentName;
+    const targetPageName = pageNameFromFilename(targetName);
+    const graphPath = data.graphPath || (await (logseq as any).App.getCurrentGraph())?.path || "";
+    if (!graphPath) {
+      setError("No graph is open.");
+      return;
+    }
+
+    save.disabled = true;
+    cancel.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      if (isCanonicalPage) {
+        const pageName = data.page!;
+        if (nameChanged) await (logseq as any).Editor.renamePage(pageName, targetPageName);
+        if (titleValue) {
+          const propertyTarget = nameChanged ? targetPageName : pageName;
+          const upsert = (logseq as any).Editor.upsertBlockProperty;
+          if (typeof upsert !== "function") throw new Error("This Logseq version cannot update page properties.");
+          const page = await (logseq as any).Editor.getPage?.(propertyTarget);
+          await upsert(page?.uuid ?? propertyTarget, "title", titleValue);
+        }
+      } else {
+        const targetAbs = joinPath(dirname(abs), targetName);
+        if (nameChanged && await destinationExists(graphPath, targetAbs)) {
+          throw new Error("A file with that name already exists in the destination.");
+        }
+        if (titleValue) {
+          let content = originalContent;
+          if (content === null) {
+            const current = await readFileText(abs);
+            if (current === null) throw new Error("Could not read the file to update its title.");
+            content = current;
+            originalContent = current;
+          }
+          const updated = writeTitleProperty(content, titleValue);
+          if (!await writeFile(graphPath, abs, updated)) {
+            throw new Error(getLastFsError() || "Could not save the title property.");
+          }
+        }
+        if (nameChanged && !await renamePath(abs, targetAbs)) {
+          const renameError = getLastFsError() || "Could not rename the file.";
+          if (titleValue && originalContent !== null) await writeFile(graphPath, abs, originalContent);
+          throw new Error(renameError);
+        }
+      }
+      close();
+      toast(titleValue ? "Saved" : "Renamed");
+      onReload?.();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setError(message);
+      save.disabled = false;
+      cancel.disabled = false;
+    }
+  });
 }
 
 async function moveToFolder(data: RowData, folder: string): Promise<void> {
@@ -511,7 +715,3 @@ function toast(msg: string, kind: "success" | "warning" = "success") {
     /* noop */
   }
 }
-
-// Suppress unused warnings for helpers kept for future use
-void readFileRaw;
-void writeFile;

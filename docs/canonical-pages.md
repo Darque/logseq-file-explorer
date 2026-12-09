@@ -22,8 +22,8 @@ The Name tree retains this flag when it transforms filesystem leaves. Noncanonic
 `src/render.ts` emits `data-canonical="1"` on canonical leaves. `src/contextMenu.ts` reads it in `extractRowData`. Branches in `menuItemsFor`:
 
 - **Rename**:
-  - Canonical page → `Editor.renamePage(old, new)`
-  - Everything else (file, folder, non-canonical `.md`) → `renamePath(oldAbs, newAbs)` IPC
+  - Canonical page → the Rename popup calls `Editor.renamePage(old, new)` and, when the title field is non-empty, `Editor.upsertBlockProperty(page, "title", value)`.
+  - Everything else (file, folder, non-canonical `.md`) → the Rename popup uses `renamePath(oldAbs, newAbs)` IPC. For Markdown files, a non-empty title field adds or replaces the leading `title::` page property in the file.
 - **Delete**:
   - Canonical page → `Editor.deletePage(name)`
   - Everything else → `unlinkPath(repoDir, absPath)` IPC
