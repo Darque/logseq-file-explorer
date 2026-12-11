@@ -18,8 +18,9 @@ export async function addModifiedTimes(
   const visible: TreeNode[] = [];
   const visit = (items: TreeNode[]) => {
     for (const node of items) {
-      if (node.isLeaf) visible.push(node);
-      else if ((includeAll || isOpen(node.path)) && node.children) visit(node.children);
+      const pagePath = node.pagePath ?? (node.isLeaf ? node.path : undefined);
+      if (pagePath) visible.push(node);
+      if (!node.isLeaf && (includeAll || isOpen(node.path)) && node.children) visit(node.children);
     }
   };
   visit(nodes);
@@ -29,8 +30,9 @@ export async function addModifiedTimes(
   const worker = async () => {
     while (cursor < visible.length) {
       const node = visible[cursor++];
-      if (node.modifiedAt !== undefined || node.path.startsWith("__")) continue;
-      const absPath = `${graphPath.replace(/\/+$/, "")}/${node.path}`;
+      const pagePath = node.pagePath ?? node.path;
+      if (node.modifiedAt !== undefined || pagePath.startsWith("__")) continue;
+      const absPath = `${graphPath.replace(/\/+$/, "")}/${pagePath}`;
       let pending = cache.get(absPath);
       if (!pending) {
         pending = stat(absPath).then(parseModifiedTime);

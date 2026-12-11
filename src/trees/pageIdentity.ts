@@ -31,11 +31,12 @@ export async function resolvePageIdentities(nodes: TreeNode[], graphPath: string
   }
   const visit = (items: TreeNode[]) => {
     for (const node of items) {
-      if (!node.isLeaf) visit(node.children || []);
-      else {
-        const name = names.get(relativeFilePath(node.path, graphPath));
+      const pagePath = node.pagePath ?? (node.isLeaf ? node.path : undefined);
+      if (pagePath) {
+        const name = names.get(relativeFilePath(pagePath, graphPath));
         if (name) node.pageName = name;
       }
+      if (node.children) visit(node.children);
     }
   };
   visit(nodes);

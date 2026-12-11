@@ -64,6 +64,7 @@ function handleContextMenu(e: MouseEvent) {
   host.body.appendChild(menu);
   positionMenu(menu, e);
   currentMenu = menu;
+  menu.querySelector<HTMLElement>(":scope > .fe-ctx-item:not(.is-disabled)")?.focus();
 }
 
 function handleDocClick(e: MouseEvent) {
@@ -112,6 +113,7 @@ function buildMenuFromItems(items: MenuItem[]): HTMLElement {
   const host = (window as any).top?.document ?? document;
   const menu = host.createElement("div");
   menu.className = "fe-ctx-menu";
+  menu.setAttribute("role", "menu");
   menu.addEventListener("contextmenu", (e: Event) => e.preventDefault());
   for (const item of items) renderItem(menu, item);
   return menu;
@@ -127,7 +129,30 @@ function renderItem(parent: HTMLElement, item: MenuItem) {
   }
   const row = host.createElement("div");
   row.className = "fe-ctx-item" + (item.disabled ? " is-disabled" : "");
+  row.setAttribute("role", "menuitem");
+  row.tabIndex = item.disabled ? -1 : 0;
   row.textContent = item.label;
+  if (!item.disabled) {
+    row.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const siblings = Array.from(parent.querySelectorAll<HTMLElement>(":scope > .fe-ctx-item:not(.is-disabled)"));
+        const currentIndex = siblings.indexOf(row);
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        siblings[(currentIndex + step + siblings.length) % siblings.length]?.focus();
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        row.click();
+      }
+    });
+  }
 
   if (item.submenu || item.submenuLoader) {
     row.classList.add("has-submenu");
@@ -401,7 +426,7 @@ function menuItemsFor(data: RowData): MenuItem[] {
   if ((isPage && data.page) || isFile || isFolder) {
     items.push({
       label: "Rename…",
-      action: () => showRenameDialog(data),
+      action: (event) => showRenameDialog(data, event),
     });
   }
 
@@ -461,11 +486,24 @@ async function destinationExists(graphPath: string, targetAbs: string): Promise<
   });
 }
 
-async function showRenameDialog(data: RowData): Promise<void> {
+async function graphUsesTripleLowbar(graphPath: string): Promise<boolean> {
+  const config = await readFileText(joinPath(graphPath, "logseq/config.edn"));
+  if (!config) return false;
+  return config.split(/\r?\n/).some((line) => {
+    const active = line.split(";;", 1)[0];
+    return /:file\/name-format\s+:triple-lowbar(?:\s|}|$)/.test(active);
+  });
+}
+
+async function showRenameDialog(data: RowData, pointer: Pick<MouseEvent, "clientX" | "clientY">): Promise<void> {
   const host: Document = (window as any).top?.document ?? document;
   const isFolder = data.kind === "folder";
   const syntheticPage = data.path.startsWith("__page/") || data.path.startsWith("__journals/");
-  const isCanonicalPage = data.kind === "page" && data.canonical === true && !!data.page;
+  // The path is authoritative for file graphs. Keep the dataset flag for
+  // synthetic API-only pages, but don't let a missing render attribute route a
+  // real pages/ or journals/ file through raw filesystem rename.
+  const canonicalPath = /^(?:pages|journals)\//i.test(data.path.replace(/\\/g, "/"));
+  const isCanonicalPage = data.kind === "page" && !!data.page && (data.canonical === true || canonicalPath);
   const abs = data.absPath || (data.graphPath && !syntheticPage ? joinPath(data.graphPath, data.path) : "");
   if (!abs && !isCanonicalPage) {
     toast("Could not locate this file", "warning");
@@ -527,55 +565,83 @@ async function showRenameDialog(data: RowData): Promise<void> {
   dialog.append(status, buttons);
   overlay.appendChild(dialog);
   host.body.appendChild(overlay);
+  positionRenameDialog(dialog, host, pointer.clientX, pointer.clientY);
 
   let originalContent: string | null = null;
+  let canonicalPageUuid: string | undefined;
+  let canonicalPageName: string | undefined;
   let titleWasEdited = false;
   let closed = false;
+  let titleLoad: Promise<void> = Promise.resolve();
+  let dialogKeyHandler: ((event: KeyboardEvent) => void) | undefined;
   const close = () => {
     if (closed) return;
     closed = true;
+    if (dialogKeyHandler) host.removeEventListener("keydown", dialogKeyHandler, true);
     overlay.remove();
   };
   const setError = (message: string) => {
     status.textContent = message;
     status.classList.add("is-error");
+    positionRenameDialog(dialog, host, pointer.clientX, pointer.clientY);
   };
   cancel.addEventListener("click", close);
   titleInput?.addEventListener("input", () => {
     titleWasEdited = true;
   });
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) close();
-  });
-  dialog.addEventListener("keydown", (event) => {
+  dialogKeyHandler = (event: KeyboardEvent) => {
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       close();
+      return;
     }
-  });
+    if (event.key === "Enter" && !event.isComposing &&
+      (event.target === nameInput || event.target === titleInput)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!save.disabled) dialog.requestSubmit(save);
+    }
+  };
+  host.addEventListener("keydown", dialogKeyHandler, true);
   nameInput.focus();
   nameInput.select();
 
   if (titleInput) {
-    if (isCanonicalPage) {
-      void Promise.resolve().then(() => (logseq as any).Editor.getPage?.(data.page)).then((page) => {
-        const title = page?.properties?.title;
-        if (!closed && !titleWasEdited && typeof title === "string") titleInput!.value = title;
-      }).catch((error) => {
-        console.warn("[file-explorer] could not read page title:", error);
-      });
-    } else if (abs) {
-      void readFileText(abs).then((content) => {
-        if (content === null) return;
-        originalContent = content;
-        if (!closed && !titleWasEdited) titleInput!.value = readTitleProperty(content);
-      });
-    }
+    titleLoad = (async () => {
+      let title = "";
+      if (isCanonicalPage) {
+        try {
+          const page = await (logseq as any).Editor.getPage?.(data.page);
+          if (typeof page?.uuid === "string") canonicalPageUuid = page.uuid;
+          // renamePage resolves the indexed page key, which is `name`.
+          // originalName is display casing and can be rejected as the source
+          // identifier by file-graph builds.
+          if (typeof page?.name === "string") canonicalPageName = page.name;
+          else if (typeof page?.originalName === "string") canonicalPageName = page.originalName;
+          title = typeof page?.properties?.title === "string" ? page.properties.title : "";
+        } catch (error) {
+          console.warn("[file-explorer] could not read page title:", error);
+        }
+      }
+      if (!title && abs) {
+        const content = await readFileText(abs);
+        if (content !== null) {
+          originalContent = content;
+          title = readTitleProperty(content);
+        }
+      }
+      if (!closed && !titleWasEdited) titleInput!.value = title;
+    })().catch((error) => {
+      console.warn("[file-explorer] could not load title field:", error);
+    });
   }
 
   dialog.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (save.disabled) return;
+    await titleLoad;
+    if (closed) return;
     status.textContent = "";
     status.classList.remove("is-error");
     const enteredName = nameInput.value.trim();
@@ -606,20 +672,58 @@ async function showRenameDialog(data: RowData): Promise<void> {
       setError("No graph is open.");
       return;
     }
+    if (isCanonicalPage && nameChanged && targetPageName.includes("/") &&
+      !await graphUsesTripleLowbar(graphPath)) {
+      setError("This graph uses Logseq's legacy %2F namespace filenames. Set its Filename format to Triple underscores, then retry.");
+      return;
+    }
 
     save.disabled = true;
     cancel.disabled = true;
     status.textContent = "Saving…";
+    positionRenameDialog(dialog, host, pointer.clientX, pointer.clientY);
     try {
       if (isCanonicalPage) {
-        const pageName = data.page!;
-        if (nameChanged) await (logseq as any).Editor.renamePage(pageName, targetPageName);
+        const Editor = (logseq as any).Editor;
+        if (nameChanged && typeof Editor.renamePage !== "function") {
+          throw new Error("This Logseq version cannot rename pages.");
+        }
+        if (!canonicalPageName || (titleValue && !canonicalPageUuid)) {
+          const page = await Editor.getPage?.(data.page);
+          // Prefer the indexed key; fall back to display casing for older SDKs.
+          if (typeof page?.name === "string") canonicalPageName = page.name;
+          else if (typeof page?.originalName === "string") canonicalPageName = page.originalName;
+          if (typeof page?.uuid === "string") canonicalPageUuid = page.uuid;
+        }
+        const oldPageName = canonicalPageName || data.page!;
+        if (titleValue && typeof Editor.upsertBlockProperty !== "function") {
+          throw new Error("This Logseq version cannot update page properties.");
+        }
+        if (titleValue && !canonicalPageUuid) throw new Error("Could not find the page to update its title.");
+
+        if (nameChanged) {
+          // renamePage resolves the indexed page key (`name`). Keep the UUID
+          // for page-property updates only.
+          await Editor.renamePage(oldPageName, targetPageName);
+          const renamedPage = await Editor.getPage?.(targetPageName);
+          if (!renamedPage || (canonicalPageUuid && renamedPage.uuid !== canonicalPageUuid)) {
+            throw new Error("Logseq did not complete the page rename. Check whether that page name already exists.");
+          }
+        }
         if (titleValue) {
-          const propertyTarget = nameChanged ? targetPageName : pageName;
-          const upsert = (logseq as any).Editor.upsertBlockProperty;
-          if (typeof upsert !== "function") throw new Error("This Logseq version cannot update page properties.");
-          const page = await (logseq as any).Editor.getPage?.(propertyTarget);
-          await upsert(page?.uuid ?? propertyTarget, "title", titleValue);
+          try {
+            await Editor.upsertBlockProperty(canonicalPageUuid, "title", titleValue);
+          } catch (error) {
+            if (nameChanged) {
+              try {
+                await Editor.renamePage(targetPageName, oldPageName);
+              } catch (rollbackError) {
+                console.error("[file-explorer] page rename rollback failed:", rollbackError);
+                onReload?.();
+              }
+            }
+            throw error;
+          }
         }
       } else {
         const targetAbs = joinPath(dirname(abs), targetName);
@@ -655,6 +759,26 @@ async function showRenameDialog(data: RowData): Promise<void> {
       cancel.disabled = false;
     }
   });
+}
+
+function positionRenameDialog(dialog: HTMLElement, host: Document, pointerX: number, pointerY: number): void {
+  const viewport = host.defaultView ?? window;
+  const margin = 16;
+  const gap = 12;
+  const width = viewport.innerWidth || host.documentElement.clientWidth;
+  const height = viewport.innerHeight || host.documentElement.clientHeight;
+  const rect = dialog.getBoundingClientRect();
+
+  let left = pointerX + gap;
+  if (left + rect.width > width - margin) left = pointerX - rect.width - gap;
+  left = Math.max(margin, Math.min(left, width - rect.width - margin));
+
+  let top = pointerY + gap;
+  if (top + rect.height > height - margin) top = pointerY - rect.height - gap;
+  top = Math.max(margin, Math.min(top, height - rect.height - margin));
+
+  dialog.style.left = `${left}px`;
+  dialog.style.top = `${top}px`;
 }
 
 async function moveToFolder(data: RowData, folder: string): Promise<void> {

@@ -1,6 +1,7 @@
 import type { TreeNode } from "./types";
 import { readdir, stat } from "../fsOps";
 import { state } from "../state";
+import { pageNameFromFilename } from "../pageTitle";
 import { resolvePageIdentities } from "./pageIdentity";
 
 export interface FsTreeResult {
@@ -109,7 +110,7 @@ function fileToPage(rel: string): string | undefined {
   if (!/\.md$/i.test(rel)) return undefined;
   const base = rel.replace(/\.md$/i, "");
   const filename = base.slice(base.lastIndexOf("/") + 1);
-  if (base.startsWith("pages/")) return filename.replace(/___/g, "/");
+  if (base.startsWith("pages/")) return pageNameFromFilename(filename);
   if (base.startsWith("journals/")) {
     const name = filename;
     const m = name.match(/^(\d{4})[_-](\d{2})[_-](\d{2})$/);
@@ -120,7 +121,7 @@ function fileToPage(rel: string): string | undefined {
     return name;
   }
   const idx = base.lastIndexOf("/");
-  return (idx >= 0 ? base.slice(idx + 1) : base).replace(/___/g, "/");
+  return pageNameFromFilename(idx >= 0 ? base.slice(idx + 1) : base);
 }
 
 function sort(node: TreeNode) {

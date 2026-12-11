@@ -57,5 +57,5 @@ export function writeTitleProperty(content: string, value: string): string {
 }
 
 export function pageNameFromFilename(filename: string): string {
-  return filename.replace(/\.md$/i, "").replace(/___/g, "/");
+  return filename.replace(/\.md$/i, "").replace(/___/g, "/").replace(/%2f/gi, "/");
 }

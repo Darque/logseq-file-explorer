@@ -1,7 +1,8 @@
 import type { TreeNode } from "./types";
-import { buildFsTree, stripExt, type FsTreeResult } from "./fsTree";
+import { buildFsTree, type FsTreeResult } from "./fsTree";
 import { parseModifiedTime } from "../modifiedTime";
 import { namespaceParts } from "./namespaceParts";
+import { pageNameFromFilename } from "../pageTitle";
 
 /** Pages are organised by their real graph folders, then by filename namespaces. */
 export async function buildPagesTree(namespaceDepth = 99): Promise<TreeNode[]> {
@@ -18,7 +19,10 @@ export async function getMaxNamespaceDepth(files: FsTreeResult): Promise<number>
     const visit = (nodes: TreeNode[]) => {
       for (const node of nodes) {
         if (!node.isLeaf) visit(node.children || []);
-        else if (/\.md$/i.test(node.name)) max = Math.max(max, stripExt(node.name).split("___").filter(Boolean).length - 1);
+        else if (/\.md$/i.test(node.name)) {
+          const parts = pageNameFromFilename(node.name).split("/").filter(Boolean);
+          max = Math.max(max, parts.length - 1);
+        }
       }
     };
     visit(files.tree);
@@ -43,7 +47,7 @@ export function pagesFromFiles(files: TreeNode[], namespaceDepth = 99): TreeNode
       }
       if (!/\.md$/i.test(node.name)) continue;
 
-      const fullParts = stripExt(node.name).split("___").filter(Boolean);
+      const fullParts = pageNameFromFilename(node.name).split("/").filter(Boolean);
       if (!fullParts.length) continue;
       const parts = namespaceParts(fullParts, namespaceDepth);
       insertPage(result, parts, node.pageName, node.path, node.modifiedAt, node.canonicalPage);
@@ -81,18 +85,42 @@ function pagesFromApi(pages: any[], namespaceDepth = 99): TreeNode[] {
 function insertPage(nodes: TreeNode[], parts: string[], pageName: string | undefined,
   filePath: string, modifiedAt?: number, canonicalPage?: boolean) {
   let siblings = nodes;
-  for (let i = 0; i < parts.length - 1; i++) {
+  const folderPrefix = filePath.startsWith("__page/") ? "" : filePath.slice(0, filePath.lastIndexOf("/") + 1);
+  for (let i = 0; i < parts.length; i++) {
     const prefix = parts.slice(0, i + 1).join("/");
-    const path = `__namespace/${filePath.slice(0, filePath.lastIndexOf("/") + 1)}${prefix}`;
-    let folder = siblings.find((n) => n.virtual && n.path === path);
-    if (!folder) {
-      folder = { name: parts[i], path, isLeaf: false, virtual: true, children: [] };
-      siblings.push(folder);
+    const namespaceKey = `__namespace/${folderPrefix}${prefix}`;
+    const isPagePart = i === parts.length - 1;
+    let node = siblings.find((item) => item.namespaceKey === namespaceKey);
+
+    if (isPagePart) {
+      if (!node) {
+        siblings.push({
+          name: parts[i], path: filePath, isLeaf: true, pageName, pagePath: filePath,
+          namespaceKey, modifiedAt, canonicalPage,
+        });
+      } else {
+        node.pageName = pageName;
+        node.pagePath = filePath;
+        node.modifiedAt = modifiedAt;
+        node.canonicalPage = canonicalPage;
+        node.virtual = false;
+        node.isLeaf = !node.children?.length;
+        node.path = node.isLeaf ? filePath : namespaceKey;
+      }
+      continue;
     }
-    siblings = folder.children!;
+
+    if (!node) {
+      node = { name: parts[i], path: namespaceKey, isLeaf: false, virtual: true, namespaceKey, children: [] };
+      siblings.push(node);
+    } else {
+      node.path = namespaceKey;
+      node.isLeaf = false;
+      node.virtual = !node.pagePath;
+      node.children = node.children || [];
+    }
+    siblings = node.children!;
   }
-  siblings.push({ name: parts[parts.length - 1], path: filePath, isLeaf: true, pageName,
-    modifiedAt, canonicalPage });
 }
 
 function sort(nodes: TreeNode[]) {

@@ -37,7 +37,7 @@ Registered in **bubble phase** (default) on each `.fe-ctx-item` in `renderItem` 
 row.addEventListener("click", async (e) => {
   e.stopPropagation();
   closeMenu();
-  try { await item.action!(); }
+  try { await item.action!(e); }
   catch (err) { console.error(...); }
 });
 ```
@@ -56,6 +56,8 @@ If you ever swap the listeners to capture phase, the close-outside handler would
 The menu is appended to `window.top.document.body` and positioned with `e.pageX` / `e.pageY` in `positionMenu` (line 168). An rAF-based overflow correction flips the menu if it would run off the right/bottom viewport edges.
 
 Submenus are positioned with `rect.right + scrollX, rect.top + scrollY` off the parent item (line 134-144). They use `position: absolute` too, and append to `host.body` so they escape any `overflow: hidden` clipping ancestor.
+
+The Rename dialog receives the Rename item's click coordinates and positions itself beside the pointer, flipping left or upward and clamping to the viewport when space is limited. Its backdrop does not dismiss it: Escape, Cancel, or a successful Save (including Enter from either text field) closes the dialog. Dragging a selection outside the dialog leaves it open.
 
 ## Submenu cleanup
 
@@ -89,7 +91,7 @@ All items produced by `menuItemsFor(data)` starting at line 195:
 | Open in default app | file | `apis.openPath(abs)` → `doAction(["openPath", abs])` → `Assets.builtInOpen(abs)` | line 298-322 |
 | Reveal in Finder | any | `revealInFinder(abs)` → `doAction(["openFileInFolder", abs])` | `openFileInFolder` **reveals** (doesn't open) — see [ipc.md](ipc.md) |
 | Insert link in Journal | page | `Editor.getTodayPage()` → `appendBlockInPage(today.name, "[[page]]")` | `"journal"` is NOT a valid page id — falls back to synthesized `YYYY-MM-DD` |
-| Rename… | file/folder/page | popup → `Editor.renamePage` or filesystem IPC; Markdown title via `Editor.upsertBlockProperty` or `writeFile` | blank title is ignored; non-empty title adds or replaces `title::` |
+| Rename… | file/folder/page | pointer-positioned popup → `Editor.renamePage` or filesystem IPC; Markdown title via `Editor.upsertBlockProperty` or `writeFile` | accepts `___` namespace separators; namespace renames require the graph's `:file/name-format :triple-lowbar`; blank title is ignored; Enter submits; outside clicks do not dismiss |
 | Delete | file/folder/page | canonical-aware, see [canonical-pages.md](canonical-pages.md) | |
 
 ## `extractRowData`

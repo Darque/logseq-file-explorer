@@ -115,9 +115,8 @@ function findVisibleActiveNode(
 ): TreeNode | undefined {
   if (!currentPage) return undefined;
   for (const node of nodes) {
-    if (node.isLeaf) {
-      if (node.pageName?.toLowerCase() === currentPage.toLowerCase()) return node;
-    } else if (node.children) {
+    if (node.pageName?.toLowerCase() === currentPage.toLowerCase()) return node;
+    if (node.children) {
       const activeChild = findVisibleActiveNode(node.children, currentPage, isOpen);
       if (activeChild) return isOpen(node.path) ? activeChild : node;
     }
@@ -143,8 +142,12 @@ function renderRow(
   activeNode?: TreeNode,
 ): string {
   const indent = renderIndent(depth);
-  const source = n.virtual || n.canonicalPage || n.path.startsWith("__") ? "page" : "fs";
-  if (n.isLeaf) {
+  const pagePath = n.pagePath ?? (n.isLeaf ? n.path : undefined);
+  const source = pagePath
+    ? (n.canonicalPage || pagePath.startsWith("__") ? "page" : "fs")
+    : (n.virtual || n.path.startsWith("__") ? "page" : "fs");
+  const hasChildren = !!n.children?.length;
+  if (!hasChildren) {
     const active = n === activeNode ? "is-active" : "";
     const isPage = !!n.pageName;
     const kind = isPage ? "page" : "file";
@@ -164,7 +167,7 @@ function renderRow(
       ? `<time class="fe-modified" datetime="${new Date(n.modifiedAt!).toISOString()}">${formatModifiedTime(n.modifiedAt!)}</time>`
       : "";
 
-    return `<div class="monaco-list-row fe-row ${active}" draggable="true" data-kind="${kind}" data-source="${source}" data-path="${esc(n.path)}" ${pageAttr} ${canonicalAttr} ${click} data-fe-tooltip="${esc(labelText)}">
+    return `<div class="monaco-list-row fe-row ${active}" draggable="true" data-kind="${kind}" data-source="${source}" data-path="${esc(pagePath ?? n.path)}" ${pageAttr} ${canonicalAttr} ${click} data-fe-tooltip="${esc(labelText)}">
       <div class="monaco-tl-row">
         ${indent}
         <div class="monaco-tl-twistie fe-spacer"></div>
@@ -183,13 +186,34 @@ function renderRow(
   const children = isOpen && n.children
     ? renderRows(n.children, depth + 1, state, hideDate, activeNode)
     : "";
+  const isPage = !!n.pageName && !!pagePath;
+  const kind = isPage ? "page" : pagePath ? "file" : "folder";
+  const dataPath = pagePath ?? n.path;
+  const pageAttr = n.pageName ? `data-page="${esc(n.pageName)}"` : "";
+  const canonicalAttr = n.canonicalPage ? 'data-canonical="1"' : "";
+  const virtualAttr = n.virtual ? 'data-virtual="1"' : "";
+  const draggable = source === "fs" && pagePath ? "true" : "false";
+  const labelText = displayName(n.name);
+  const label = isPage
+    ? `<button type="button" class="fe-label fe-page-open" data-on-click="openPage" data-page="${esc(n.pageName!)}">${esc(labelText)}</button>`
+    : pagePath
+      ? `<button type="button" class="fe-label fe-page-open" data-on-click="openFile" data-path="${esc(pagePath)}">${esc(labelText)}</button>`
+      : `<span class="fe-label">${esc(labelText)}</span>`;
+  const modified = !hideDate && Number.isFinite(n.modifiedAt)
+    ? `<time class="fe-modified" datetime="${new Date(n.modifiedAt!).toISOString()}">${formatModifiedTime(n.modifiedAt!)}</time>`
+    : "";
+  const rowAction = pagePath ? "" : 'data-on-click="toggleFolder"';
+  const twistie = pagePath
+    ? `<button type="button" class="monaco-tl-twistie fe-folder-toggle ${twistieCls}" data-on-click="toggleFolder" data-path="${esc(n.path)}" aria-label="${isOpen ? "Collapse" : "Expand"} ${esc(n.name)}" aria-expanded="${isOpen}">${ICON_CHEVRON}</button>`
+    : `<div class="monaco-tl-twistie ${twistieCls}">${ICON_CHEVRON}</div>`;
 
-  return `<div class="monaco-list-row fe-row fe-folder ${active}" draggable="${source === "fs" && !n.virtual}" data-kind="folder" data-source="${source}" data-path="${esc(n.path)}" ${n.virtual ? 'data-virtual="1"' : ""} data-on-click="toggleFolder" aria-label="${esc(n.name)}">
+  return `<div class="monaco-list-row fe-row fe-folder ${isPage ? "fe-page-branch" : ""} ${active}" draggable="${draggable}" data-kind="${kind}" data-source="${source}" data-path="${esc(dataPath)}" ${pageAttr} ${canonicalAttr} ${virtualAttr} ${rowAction} data-fe-tooltip="${esc(labelText)}" aria-label="${esc(n.name)}">
     <div class="monaco-tl-row">
       ${indent}
-      <div class="monaco-tl-twistie ${twistieCls}">${ICON_CHEVRON}</div>
+      ${twistie}
       <div class="monaco-tl-contents">
-        <span class="fe-label">${esc(n.name)}</span>
+        ${label}
+        ${modified}
       </div>
     </div>
   </div>${children}`;

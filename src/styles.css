@@ -195,9 +195,14 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--ls-secondary-text-color, inherit);
   opacity: 0.55;
 }
+.fe-panel .fe-folder-toggle { cursor: pointer; }
 .fe-panel .monaco-tl-twistie svg {
   transition: transform 0.12s ease;
   display: block;
@@ -228,6 +233,23 @@
 }
 .fe-panel .fe-folder .fe-label {
   font-weight: 500;
+}
+.fe-panel .fe-page-open {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fe-panel .fe-page-branch { cursor: default; }
+.fe-panel .fe-page-open:focus-visible,
+.fe-panel .fe-folder-toggle:focus-visible {
+  outline: 2px solid var(--ls-active-primary-color, #4493f8);
+  outline-offset: -2px;
 }
 .fe-panel .fe-ext {
   flex-shrink: 0;
@@ -329,14 +351,18 @@
   position: fixed;
   inset: 0;
   z-index: 100001;
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  display: block;
+  padding: 0;
   background: rgba(0,0,0,0.42);
 }
 .fe-rename-dialog {
+  position: fixed;
+  left: 0;
+  top: 0;
   box-sizing: border-box;
   width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   margin: 0;
   padding: 18px;
   border: 1px solid var(--ls-border-color, rgba(127,127,127,0.35));

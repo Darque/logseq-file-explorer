@@ -1,1 +1,2 @@
-{}
+{:favorites []
+ :file/name-format :triple-lowbar}

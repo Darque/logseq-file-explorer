@@ -22,7 +22,7 @@ The Name tree retains this flag when it transforms filesystem leaves. Noncanonic
 `src/render.ts` emits `data-canonical="1"` on canonical leaves. `src/contextMenu.ts` reads it in `extractRowData`. Branches in `menuItemsFor`:
 
 - **Rename**:
-  - Canonical page → the Rename popup calls `Editor.renamePage(old, new)` and, when the title field is non-empty, `Editor.upsertBlockProperty(page, "title", value)`.
+  - Canonical page → the Rename popup calls `Editor.renamePage(originalName, new)` and confirms that the target resolves to the same page. It uses the captured page UUID only for `Editor.upsertBlockProperty(pageUuid, "title", value)` when the title field is non-empty.
   - Everything else (file, folder, non-canonical `.md`) → the Rename popup uses `renamePath(oldAbs, newAbs)` IPC. For Markdown files, a non-empty title field adds or replaces the leading `title::` page property in the file.
 - **Delete**:
   - Canonical page → `Editor.deletePage(name)`
@@ -56,6 +56,8 @@ if (isPage && data.page && data.canonical) {
 ```
 
 The same reasoning applies to rename: `Editor.renamePage` for a non-canonical file would relocate it to `pages/`, which is not what the user wants.
+
+Canonical page names use `/` as the namespace separator in Logseq's page API. The file name field accepts either Logseq's `___` separator or the percent-encoded `%2F` form and converts it to `/` before calling the API. Logseq chooses the on-disk separator according to the graph's filename format setting. Namespaced page renames are blocked when the graph is configured for the legacy `%2F` format; set `:file/name-format :triple-lowbar` in `logseq/config.edn` to produce `___` filenames. For file graphs, `pages/` and `journals/` paths also identify canonical pages if a row is missing its render flag.
 
 ## Data flow summary
 
